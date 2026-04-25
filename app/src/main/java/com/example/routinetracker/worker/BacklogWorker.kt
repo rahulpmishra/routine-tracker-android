@@ -1,8 +1,10 @@
 package com.example.routinetracker.worker
 
 import android.content.Context
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.example.routinetracker.BuildConfig
 import com.example.routinetracker.data.RoutineRepository
 
 class BacklogWorker(
@@ -11,9 +13,30 @@ class BacklogWorker(
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result =
         runCatching {
+            debugLog("Backlog worker started")
             RoutineRepository.getInstance(applicationContext).runBacklogRolloverIfDue()
         }.fold(
-            onSuccess = { Result.success() },
-            onFailure = { Result.retry() }
+            onSuccess = {
+                debugLog("Backlog worker completed")
+                Result.success()
+            },
+            onFailure = { throwable ->
+                debugLog("Backlog worker failed: ${throwable.message}", throwable)
+                Result.retry()
+            }
         )
+
+    private fun debugLog(message: String, throwable: Throwable? = null) {
+        if (!BuildConfig.DEBUG) return
+
+        if (throwable == null) {
+            Log.d(TAG, message)
+        } else {
+            Log.e(TAG, message, throwable)
+        }
+    }
+
+    companion object {
+        private const val TAG = "BacklogWorker"
+    }
 }
