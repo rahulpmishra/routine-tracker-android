@@ -1,7 +1,9 @@
 package com.example.routinetracker.worker
 
 import android.content.Context
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.time.Duration
@@ -11,6 +13,7 @@ import java.util.concurrent.TimeUnit
 
 object BacklogScheduler {
     private const val WORK_NAME = "daily_backlog_rollover"
+    private const val DEBUG_WORK_NAME = "debug_backlog_rollover"
     private val runTime = LocalTime.of(7, 0)
 
     fun schedule(context: Context) {
@@ -21,6 +24,16 @@ object BacklogScheduler {
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun runOnce(context: Context) {
+        val request = OneTimeWorkRequestBuilder<BacklogWorker>().build()
+
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            DEBUG_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
             request
         )
     }

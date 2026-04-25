@@ -2,6 +2,8 @@ package com.example.routinetracker.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
+import com.example.routinetracker.BuildConfig
 import com.example.routinetracker.domain.RoutineRules
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -43,6 +45,11 @@ class RoutineRepository internal constructor(
         if (missingTasks.isNotEmpty()) {
             taskDao.insertTasks(missingTasks)
         }
+
+        debugLog(
+            "Task generation for $date: ${missingTasks.size} inserted, " +
+                "${templates.size} expected, ${existingTaskIds.size} already present"
+        )
     }
 
     suspend fun saveWeeklyPlan(weekStart: LocalDate, selectedDayValues: Set<Int>) {
@@ -114,9 +121,20 @@ class RoutineRepository internal constructor(
         }
 
         taskDao.updateTasks(backlogTasks)
+        debugLog(
+            "Backlog movement: moved ${backlogTasks.size} incomplete tasks " +
+                "from $fromDate to $toDate"
+        )
+    }
+
+    private fun debugLog(message: String) {
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, message)
+        }
     }
 
     companion object {
+        private const val TAG = "RoutineRepository"
         private const val PREFERENCES_NAME = "routine_tracker_preferences"
         private const val KEY_LAST_BACKLOG_DATE = "last_backlog_date"
         private const val REQUIRED_WEEKLY_SELECTIONS = 3

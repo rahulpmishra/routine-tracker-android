@@ -68,7 +68,9 @@ class MainActivity : ComponentActivity() {
                     onPreviousDay = viewModel::showPreviousDay,
                     onNextDay = viewModel::showNextDay,
                     onTaskChecked = viewModel::toggleTask,
-                    onSaveWeeklyPlan = viewModel::saveWeeklyPlan
+                    onSaveWeeklyPlan = viewModel::saveWeeklyPlan,
+                    onSimulateNextDay = viewModel::simulateNextDayForDebug,
+                    onForceRunBacklogWorker = viewModel::forceRunBacklogWorkerForDebug
                 )
             }
         }
@@ -81,7 +83,9 @@ fun RoutineTrackerScreen(
     onPreviousDay: () -> Unit,
     onNextDay: () -> Unit,
     onTaskChecked: (String, Boolean) -> Unit,
-    onSaveWeeklyPlan: (Set<Int>) -> Unit
+    onSaveWeeklyPlan: (Set<Int>) -> Unit,
+    onSimulateNextDay: () -> Unit,
+    onForceRunBacklogWorker: () -> Unit
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
@@ -105,6 +109,13 @@ fun RoutineTrackerScreen(
                 )
             }
 
+            if (BuildConfig.DEBUG) {
+                DebugToolsSection(
+                    onSimulateNextDay = onSimulateNextDay,
+                    onForceRunBacklogWorker = onForceRunBacklogWorker
+                )
+            }
+
             if (uiState.backlogTasks.isNotEmpty()) {
                 BacklogSection(
                     tasks = uiState.backlogTasks,
@@ -120,6 +131,47 @@ fun RoutineTrackerScreen(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun DebugToolsSection(
+    onSimulateNextDay: () -> Unit,
+    onForceRunBacklogWorker: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Debug Tools",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onSimulateNextDay,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Simulate\nNext Day")
+                }
+                OutlinedButton(
+                    onClick = onForceRunBacklogWorker,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Force Run\nBacklog Worker")
+                }
+            }
         }
     }
 }
@@ -426,7 +478,9 @@ private fun RoutineTrackerPreview() {
             onPreviousDay = {},
             onNextDay = {},
             onTaskChecked = { _, _ -> },
-            onSaveWeeklyPlan = {}
+            onSaveWeeklyPlan = {},
+            onSimulateNextDay = {},
+            onForceRunBacklogWorker = {}
         )
     }
 }

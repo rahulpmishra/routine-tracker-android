@@ -1,14 +1,18 @@
 package com.example.routinetracker.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.routinetracker.BuildConfig
 import com.example.routinetracker.data.RoutineRepository
 import com.example.routinetracker.data.TaskEntity
 import com.example.routinetracker.data.WeeklyPlanEntity
 import com.example.routinetracker.domain.RoutineRules
+import com.example.routinetracker.worker.BacklogScheduler
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -81,6 +85,32 @@ class RoutineViewModel(application: Application) : AndroidViewModel(application)
             )
             repository.ensureTasksForDate(selectedDate.value)
         }
+    }
+
+    fun simulateNextDayForDebug() {
+        if (!BuildConfig.DEBUG) return
+
+        val nextDate = RoutineRules.clampToRange(selectedDate.value.plusDays(1))
+        viewModelScope.launch {
+            repository.runBacklogRolloverIfDue(
+                currentDate = nextDate,
+                currentTime = LocalTime.of(7, 0)
+            )
+            repository.ensureTasksForDate(nextDate)
+            selectedDate.value = nextDate
+            Log.d(TAG, "Simulated next day: $nextDate")
+        }
+    }
+
+    fun forceRunBacklogWorkerForDebug() {
+        if (!BuildConfig.DEBUG) return
+
+        BacklogScheduler.runOnce(getApplication())
+        Log.d(TAG, "Requested one-time backlog worker run")
+    }
+
+    companion object {
+        private const val TAG = "RoutineViewModel"
     }
 }
 
