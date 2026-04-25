@@ -1,18 +1,27 @@
 package com.example.routinetracker.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.example.routinetracker.domain.RoutineRules
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.flow.Flow
 
-class RoutineRepository private constructor(context: Context) {
-    private val appContext = context.applicationContext
-    private val database = RoutineDatabase.getInstance(appContext)
+class RoutineRepository internal constructor(
+    private val database: RoutineDatabase,
+    private val preferences: SharedPreferences
+) {
     private val taskDao = database.taskDao()
     private val weeklyPlanDao = database.weeklyPlanDao()
-    private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+    private constructor(context: Context) : this(
+        database = RoutineDatabase.getInstance(context.applicationContext),
+        preferences = context.applicationContext.getSharedPreferences(
+            PREFERENCES_NAME,
+            Context.MODE_PRIVATE
+        )
+    )
 
     fun observeTasksForDate(date: LocalDate): Flow<List<TaskEntity>> =
         taskDao.observeTasksForDate(date.toString())
