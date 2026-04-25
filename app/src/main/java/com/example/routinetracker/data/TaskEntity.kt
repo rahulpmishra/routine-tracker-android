@@ -8,7 +8,8 @@ import androidx.room.PrimaryKey
     tableName = "tasks",
     indices = [
         Index(value = ["date"]),
-        Index(value = ["originalDate"])
+        Index(value = ["originalDate"]),
+        Index(value = ["date", "title", "isBacklog", "originalDate"], unique = true)
     ]
 )
 data class TaskEntity(

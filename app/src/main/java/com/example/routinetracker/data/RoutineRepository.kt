@@ -35,8 +35,14 @@ class RoutineRepository internal constructor(
         val weekStart = RoutineRules.weekStart(date)
         val plan = weeklyPlanDao.getPlan(weekStart.toString())
         val templates = RoutineRules.templatesFor(date, plan?.selectedDayValues().orEmpty())
+        val existingTaskIds = taskDao.activeTaskIdsForDate(date.toString()).toSet()
+        val missingTasks = templates
+            .map { RoutineRules.taskEntityFor(date, it) }
+            .filterNot { it.id in existingTaskIds }
 
-        taskDao.insertTasks(templates.map { RoutineRules.taskEntityFor(date, it) })
+        if (missingTasks.isNotEmpty()) {
+            taskDao.insertTasks(missingTasks)
+        }
     }
 
     suspend fun saveWeeklyPlan(weekStart: LocalDate, selectedDayValues: Set<Int>) {

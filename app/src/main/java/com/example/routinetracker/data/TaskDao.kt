@@ -28,7 +28,10 @@ interface TaskDao {
     suspend fun incompleteTasksForDate(date: String): List<TaskEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertTasks(tasks: List<TaskEntity>)
+    suspend fun insertTasks(tasks: List<TaskEntity>): List<Long>
+
+    @Query("SELECT id FROM tasks WHERE date = :date AND isBacklog = 0")
+    suspend fun activeTaskIdsForDate(date: String): List<String>
 
     @Query("UPDATE tasks SET isCompleted = :isCompleted WHERE id = :taskId")
     suspend fun updateCompletion(taskId: String, isCompleted: Boolean)
