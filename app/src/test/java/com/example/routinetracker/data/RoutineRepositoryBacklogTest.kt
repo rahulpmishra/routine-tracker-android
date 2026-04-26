@@ -46,7 +46,7 @@ class RoutineRepositoryBacklogTest {
     }
 
     @Test
-    fun runBacklogRolloverIfDue_movesPreviousDayIncompleteTasksToCurrentDateBacklog() = runTest {
+    fun runBacklogRolloverIfDue_copiesPreviousDayIncompleteTasksToCurrentDateBacklog() = runTest {
         val previousDate = LocalDate.of(2026, 4, 15)
         val currentDate = LocalDate.of(2026, 4, 16)
 
@@ -65,11 +65,12 @@ class RoutineRepositoryBacklogTest {
         val previousDateTasks = taskDao.observeTasksForDate(previousDate.toString()).first()
         val currentDateTasks = taskDao.observeTasksForDate(currentDate.toString()).first()
 
-        assertThat(previousDateTasks.map { it.id }).containsExactly("complete")
+        assertThat(previousDateTasks.map { it.id }).containsExactly("complete", "incomplete")
+        assertThat(previousDateTasks.single { it.id == "incomplete" }.isBacklog).isFalse()
         assertThat(currentDateTasks).hasSize(1)
         assertThat(currentDateTasks.single()).isEqualTo(
             taskFixture(
-                id = "incomplete",
+                id = "backlog:$currentDate:incomplete",
                 title = "Reading",
                 date = currentDate,
                 isBacklog = true,
@@ -96,7 +97,72 @@ class RoutineRepositoryBacklogTest {
 
         val currentDateTasks = taskDao.observeTasksForDate(currentDate.toString()).first()
 
-        assertThat(currentDateTasks.map { it.id }).containsExactly("incomplete")
+        assertThat(currentDateTasks.map { it.id }).containsExactly("backlog:$currentDate:incomplete")
         assertThat(currentDateTasks.single().isBacklog).isTrue()
+    }
+
+    @Test
+    fun runBacklogRolloverIfDue_carriesForwardOnlyIncompleteBacklogTasks() = runTest {
+        val originalDate = LocalDate.of(2026, 4, 15)
+        val previousDate = LocalDate.of(2026, 4, 16)
+        val currentDate = LocalDate.of(2026, 4, 17)
+
+        taskDao.insertTasks(
+            listOf(
+                taskFixture(
+                    id = "backlog-1",
+                    title = "Reading",
+                    date = previousDate,
+                    isBacklog = true,
+                    originalDate = originalDate
+                ),
+                taskFixture(
+                    id = "backlog-2",
+                    title = "Typing",
+                    date = previousDate,
+                    isCompleted = true,
+                    isBacklog = true,
+                    originalDate = originalDate,
+                    sortOrder = 20
+                )
+            )
+        )
+
+        repository.runBacklogRolloverIfDue(
+            currentDate = currentDate,
+            currentTime = LocalTime.of(7, 0)
+        )
+
+        val previousDateTasks = taskDao.observeTasksForDate(previousDate.toString()).first()
+        val currentDateTasks = taskDao.observeTasksForDate(currentDate.toString()).first()
+
+        assertThat(previousDateTasks).hasSize(2)
+        assertThat(currentDateTasks.map { it.title }).containsExactly("Reading")
+        assertThat(currentDateTasks.single().originalDate).isEqualTo(originalDate.toString())
+        assertThat(currentDateTasks.single().isBacklog).isTrue()
+    }
+
+    @Test
+    fun updateTaskCompletion_updatesOnlySpecificBacklogCopy() = runTest {
+        val originalDate = LocalDate.of(2026, 4, 15)
+        val currentDate = LocalDate.of(2026, 4, 16)
+        val originalTask = taskFixture(id = "reading", title = "Reading", date = originalDate)
+        val backlogTask = taskFixture(
+            id = "backlog:$currentDate:reading",
+            title = "Reading",
+            date = currentDate,
+            isBacklog = true,
+            originalDate = originalDate
+        )
+
+        taskDao.insertTasks(listOf(originalTask, backlogTask))
+
+        repository.updateTaskCompletion(backlogTask.id, isCompleted = true)
+
+        val unchangedOriginal = taskDao.observeTasksForDate(originalDate.toString()).first().single()
+        val completedBacklog = taskDao.observeTasksForDate(currentDate.toString()).first().single()
+
+        assertThat(unchangedOriginal.isCompleted).isFalse()
+        assertThat(completedBacklog.isCompleted).isTrue()
     }
 }

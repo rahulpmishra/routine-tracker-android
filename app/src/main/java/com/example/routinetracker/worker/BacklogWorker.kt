@@ -14,7 +14,12 @@ class BacklogWorker(
     override suspend fun doWork(): Result =
         runCatching {
             debugLog("Backlog worker started")
-            RoutineRepository.getInstance(applicationContext).runBacklogRolloverIfDue()
+            val repository = RoutineRepository.getInstance(applicationContext)
+            if (inputData.getBoolean(KEY_FORCE_CURRENT_DAY, false)) {
+                repository.forceRunBacklogForDate(repository.getAppCurrentDate())
+            } else {
+                repository.processAppDayIfNeeded()
+            }
         }.fold(
             onSuccess = {
                 debugLog("Backlog worker completed")
@@ -37,6 +42,7 @@ class BacklogWorker(
     }
 
     companion object {
+        const val KEY_FORCE_CURRENT_DAY = "force_current_day"
         private const val TAG = "BacklogWorker"
     }
 }

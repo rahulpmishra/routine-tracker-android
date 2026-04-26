@@ -6,6 +6,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.workDataOf
 import androidx.work.WorkManager
 import com.example.routinetracker.BuildConfig
 import java.time.Duration
@@ -37,6 +38,7 @@ object BacklogScheduler {
 
     fun runOnce(context: Context) {
         val request = OneTimeWorkRequestBuilder<BacklogWorker>()
+            .setInputData(workDataOf(BacklogWorker.KEY_FORCE_CURRENT_DAY to true))
             .addTag(DEBUG_WORK_NAME)
             .build()
 

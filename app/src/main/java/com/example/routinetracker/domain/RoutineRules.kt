@@ -23,7 +23,8 @@ object RoutineRules {
         TaskTemplate("job_applications", "Job applications", 40),
         TaskTemplate("reading", "Reading (30 min)", 50),
         TaskTemplate("typing", "Typing (10 min)", 60),
-        TaskTemplate("reflection", "Reflection (log + video)", 70)
+        TaskTemplate("reflection", "Reflection (log + video)", 70),
+        TaskTemplate("spoken_english_practice", "Spoken English practice (1 hour)", 75)
     )
 
     private val sundayTasks = listOf(
@@ -35,8 +36,20 @@ object RoutineRules {
         TaskTemplate("next_week_targets", "Next week targets planned", 160)
     )
 
+    private val saturdayTasks = listOf(
+        TaskTemplate("saturday_ml_interview_practice", "ML interview practice", 110)
+    )
+
+    private val mondayFridayTasks = listOf(
+        TaskTemplate("apply_hair_oil", "Apply Hair Oil", 80)
+    )
+
+    private val tuesdaySaturdayTasks = listOf(
+        TaskTemplate("do_pooja", "Do Pooja", 85)
+    )
+
     private val socialTasks = listOf(
-        TaskTemplate("update_linkedin", "Update LinkedIn", 210),
+        TaskTemplate("update_linkedin", "Update LinkedIn & job platforms", 210),
         TaskTemplate("engage_recruiters", "Engage with recruiters", 220),
         TaskTemplate("improve_profile_visibility", "Improve profile visibility", 230)
     )
@@ -104,6 +117,18 @@ object RoutineRules {
 
         val templates = mutableListOf<TaskTemplate>()
         templates += dailyTasks
+
+        if (date.dayOfWeek == DayOfWeek.MONDAY || date.dayOfWeek == DayOfWeek.FRIDAY) {
+            templates += mondayFridayTasks
+        }
+
+        if (date.dayOfWeek == DayOfWeek.TUESDAY || date.dayOfWeek == DayOfWeek.SATURDAY) {
+            templates += tuesdaySaturdayTasks
+        }
+
+        if (date.dayOfWeek == DayOfWeek.SATURDAY) {
+            templates += saturdayTasks
+        }
 
         if (date.dayOfWeek == DayOfWeek.SUNDAY) {
             templates += sundayTasks

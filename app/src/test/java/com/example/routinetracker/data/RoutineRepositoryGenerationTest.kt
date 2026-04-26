@@ -52,7 +52,11 @@ class RoutineRepositoryGenerationTest {
 
         val tasks = taskDao.observeTasksForDate(date.toString()).first()
 
-        assertThat(tasks).hasSize(7)
+        assertThat(tasks.map { it.title }).containsAtLeast(
+            "Spoken English practice (1 hour)",
+            "Do Pooja"
+        )
+        assertThat(tasks).hasSize(9)
         assertThat(tasks.map { it.id }.distinct()).hasSize(tasks.size)
     }
 }

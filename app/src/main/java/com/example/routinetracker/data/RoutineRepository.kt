@@ -7,6 +7,7 @@ import com.example.routinetracker.BuildConfig
 import com.example.routinetracker.domain.RoutineRules
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.flow.Flow
 
@@ -31,7 +32,31 @@ class RoutineRepository internal constructor(
     fun observeWeeklyPlan(weekStart: LocalDate): Flow<WeeklyPlanEntity?> =
         weeklyPlanDao.observePlan(weekStart.toString())
 
+    fun getAppCurrentDate(): LocalDate =
+        getAppCurrentDate(LocalDateTime.now())
+
+    internal fun getAppCurrentDate(now: LocalDateTime): LocalDate {
+        val today = now.toLocalDate()
+
+        return if (now.hour < APP_DAY_START_HOUR) {
+            today.minusDays(1)
+        } else {
+            today
+        }
+    }
+
     suspend fun ensureTasksForDate(date: LocalDate) {
+        if (!RoutineRules.isInRange(date)) return
+
+        if (taskDao.activeTaskCountForDate(date.toString()) > 0) {
+            debugLog("Task generation skipped for $date: active tasks already exist")
+            return
+        }
+
+        insertMissingRoutineTasksForDate(date)
+    }
+
+    private suspend fun insertMissingRoutineTasksForDate(date: LocalDate) {
         if (!RoutineRules.isInRange(date)) return
 
         val weekStart = RoutineRules.weekStart(date)
@@ -70,61 +95,107 @@ class RoutineRepository internal constructor(
         taskDao.updateCompletion(taskId, isCompleted)
     }
 
-    suspend fun runBacklogRolloverIfDue(
-        currentDate: LocalDate = LocalDate.now(),
-        currentTime: LocalTime = LocalTime.now()
-    ) {
-        if (currentTime.isBefore(BACKLOG_CHECK_TIME)) return
-        if (currentDate.isBefore(RoutineRules.startDate.plusDays(1))) return
-        if (currentDate.isAfter(RoutineRules.endDate)) return
+    suspend fun processAppDayIfNeeded(appDate: LocalDate = getAppCurrentDate()) {
+        val currentDate = RoutineRules.clampToRange(appDate)
+        if (!RoutineRules.isInRange(currentDate)) return
 
-        val lastProcessedDate = preferences.getString(KEY_LAST_BACKLOG_DATE, null)
-        if (lastProcessedDate == currentDate.toString()) return
-
-        val previousDate = currentDate.minusDays(1)
-        if (RoutineRules.isInRange(previousDate)) {
-            moveIncompleteTasksToBacklog(previousDate, currentDate)
+        val lastProcessedDate = getLastProcessedAppDate()
+        if (lastProcessedDate == currentDate) {
+            ensureTasksForDate(currentDate)
+            return
         }
 
-        preferences.edit()
-            .putString(KEY_LAST_BACKLOG_DATE, currentDate.toString())
-            .apply()
+        val firstDateToProcess = when {
+            lastProcessedDate == null -> currentDate
+            lastProcessedDate.isBefore(currentDate) -> lastProcessedDate.plusDays(1)
+            else -> currentDate
+        }
+
+        var dateToProcess = firstDateToProcess
+        while (!dateToProcess.isAfter(currentDate)) {
+            val previousDate = dateToProcess.minusDays(1)
+            if (RoutineRules.isInRange(previousDate)) {
+                moveIncompleteTasksToBacklog(previousDate, dateToProcess)
+            }
+            ensureTasksForDate(dateToProcess)
+            dateToProcess = dateToProcess.plusDays(1)
+        }
+
+        saveLastProcessedAppDate(currentDate)
+        debugLog("Processed app day change: $lastProcessedDate -> $currentDate")
+    }
+
+    suspend fun forceRunBacklogForDate(appDate: LocalDate) {
+        val currentDate = RoutineRules.clampToRange(appDate)
+        val previousDate = currentDate.minusDays(1)
+
+        if (!RoutineRules.isInRange(currentDate) || !RoutineRules.isInRange(previousDate)) return
+
+        moveIncompleteTasksToBacklog(previousDate, currentDate)
+        debugLog("Force-ran backlog for app date: $currentDate")
+    }
+
+    suspend fun runBacklogRolloverIfDue(
+        currentDate: LocalDate = getAppCurrentDate(),
+        @Suppress("UNUSED_PARAMETER") currentTime: LocalTime? = null
+    ) {
+        val appDate = RoutineRules.clampToRange(currentDate)
+        if (!RoutineRules.isInRange(appDate)) return
+
+        val lastProcessedDate = getLastProcessedAppDate()
+        if (lastProcessedDate == appDate) return
+
+        val previousDate = appDate.minusDays(1)
+        if (RoutineRules.isInRange(previousDate)) {
+            moveIncompleteTasksToBacklog(previousDate, appDate)
+        }
+        saveLastProcessedAppDate(appDate)
     }
 
     private suspend fun reconcileWeeklyTasks(weekStart: LocalDate) {
-        val weekEnd = weekStart.plusDays(6)
-        val weeklyTaskIds = RoutineRules.weeklyTaskIdsForWeek(weekStart)
-
-        if (weeklyTaskIds.isNotEmpty()) {
-            taskDao.deleteActiveTasksByIdsBetween(
-                startDate = weekStart.toString(),
-                endDate = weekEnd.toString(),
-                taskIds = weeklyTaskIds
-            )
-        }
-
         (0L..6L).forEach { offset ->
-            ensureTasksForDate(weekStart.plusDays(offset))
+            insertMissingRoutineTasksForDate(weekStart.plusDays(offset))
         }
     }
 
     private suspend fun moveIncompleteTasksToBacklog(fromDate: LocalDate, toDate: LocalDate) {
-        val incompleteTasks = taskDao.incompleteTasksForDate(fromDate.toString())
-        if (incompleteTasks.isEmpty()) return
+        val activeBacklogCopies = taskDao.incompleteActiveTasksForDate(fromDate.toString())
+            .map { task -> task.toBacklogCopy(toDate, originalDate = fromDate.toString()) }
+        val carriedBacklogCopies = taskDao.incompleteBacklogTasksForDate(fromDate.toString())
+            .map { task -> task.toBacklogCopy(toDate, originalDate = task.originalDate) }
+        val backlogTasks = activeBacklogCopies + carriedBacklogCopies
 
-        val backlogTasks = incompleteTasks.map { task ->
-            task.copy(
-                date = toDate.toString(),
-                isBacklog = true,
-                originalDate = if (task.isBacklog) task.originalDate else task.date
-            )
-        }
+        if (backlogTasks.isEmpty()) return
 
-        taskDao.updateTasks(backlogTasks)
+        taskDao.insertTasks(backlogTasks)
         debugLog(
-            "Backlog movement: moved ${backlogTasks.size} incomplete tasks " +
+            "Backlog movement: copied ${backlogTasks.size} incomplete tasks " +
                 "from $fromDate to $toDate"
         )
+    }
+
+    private fun TaskEntity.toBacklogCopy(toDate: LocalDate, originalDate: String): TaskEntity =
+        copy(
+            id = "backlog:$toDate:$id",
+            date = toDate.toString(),
+            isCompleted = false,
+            isBacklog = true,
+            originalDate = originalDate
+        )
+
+    private fun getLastProcessedAppDate(): LocalDate? {
+        val storedDate = preferences.getString(KEY_LAST_PROCESSED_APP_DATE, null)
+            ?: preferences.getString(KEY_LAST_BACKLOG_DATE, null)
+            ?: return null
+
+        return runCatching { LocalDate.parse(storedDate) }.getOrNull()
+    }
+
+    private fun saveLastProcessedAppDate(date: LocalDate) {
+        preferences.edit()
+            .putString(KEY_LAST_PROCESSED_APP_DATE, date.toString())
+            .putString(KEY_LAST_BACKLOG_DATE, date.toString())
+            .apply()
     }
 
     private fun debugLog(message: String) {
@@ -137,8 +208,9 @@ class RoutineRepository internal constructor(
         private const val TAG = "RoutineRepository"
         private const val PREFERENCES_NAME = "routine_tracker_preferences"
         private const val KEY_LAST_BACKLOG_DATE = "last_backlog_date"
+        private const val KEY_LAST_PROCESSED_APP_DATE = "last_processed_app_date"
         private const val REQUIRED_WEEKLY_SELECTIONS = 3
-        private val BACKLOG_CHECK_TIME: LocalTime = LocalTime.of(7, 0)
+        private const val APP_DAY_START_HOUR = 8
 
         @Volatile
         private var instance: RoutineRepository? = null
