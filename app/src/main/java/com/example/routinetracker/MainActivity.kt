@@ -220,7 +220,7 @@ private fun DateHeader(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer
+        color = Color(0xFFB359EB)
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
